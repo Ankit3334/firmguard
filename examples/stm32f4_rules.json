@@ -1,0 +1,10 @@
+{
+  "source": "RM0090 EXTI_PR (write-1-to-clear pending bits 0..22); mask verified against STM32F40x.svd EXTI_PR fields",
+  "w1c": {
+    "EXTI_PR": "0x007FFFFF"
+  },
+  "presets": {
+    "EXTI_PR": "0x00000005"
+  },
+  "gates": {}
+}

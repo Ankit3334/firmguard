@@ -61,6 +61,24 @@ def test_derived_clock_gates():
     assert 'SYSCFG' not in gates
 
 
+def test_rule_pack_json():
+    dev = fg_svd.load(SVD)
+    pack = os.path.join(ROOT, 'examples', 'stm32f4_rules.json')
+    rules = fg_packs.load_rules(dev, pack)
+    assert rules['w1c'][('EXTI', 'PR')] == 0x007FFFFF
+    assert rules['gates']['GPIOA'] == ('RCC', 'AHB1ENR', 0, 'GPIOAEN')
+    dump = json.loads(fg_packs.dump(rules))
+    assert dump['w1c']['EXTI_PR'] == '0x007FFFFF'
+
+
+def test_rule_pack_override(tmp_path):
+    dev = fg_svd.load(SVD)
+    pack = tmp_path / 'custom.json'
+    pack.write_text('{"w1c": {"EXTI_PR": "0x000000FF"}}', encoding='utf-8')
+    rules = fg_packs.load_rules(dev, str(pack))
+    assert rules['w1c'][('EXTI', 'PR')] == 0x000000FF
+
+
 def test_header_c_syntax(tmp_path):
     dev = fg_svd.load(SVD)
     h = tmp_path / 'reg_map.h'
@@ -172,7 +190,7 @@ def test_audit_struct_offsets():
 
 def test_multifile_check_clean():
     dev = fg_svd.load(SVD)
-    rules = fg_packs.rules_for(dev)
+    rules = fg_packs.load_rules(dev)
     res = fg_check.check(dev, SPLIT, rules=rules)
     assert res['host_rc'] == 0
     assert res['cross_rc'] == 0
@@ -181,7 +199,7 @@ def test_multifile_check_clean():
 
 def test_no_main_entry():
     dev = fg_svd.load(SVD)
-    rules = fg_packs.rules_for(dev)
+    rules = fg_packs.load_rules(dev)
     res = fg_check.check(dev, [SPLIT[0]], rules=rules, entry='pa5_set')
     assert res['host_rc'] == 0
     assert res['cross_rc'] == 0

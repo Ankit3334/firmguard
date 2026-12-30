@@ -20,6 +20,7 @@ python firmguard.py check <chip.svd> <src.c> [more.c ...] [--include DIR] [--ent
 python firmguard.py gen <chip.svd> --out reg_map.h --meta fg_meta.inc
 python firmguard.py diff <old.svd> <new.svd> [--fail-on-change]
 python firmguard.py sbom <firmware.elf> [linker.map] --out sbom.json
+python firmguard.py rules <chip.svd> [--rule-pack pack.json]
 ```
 
 Observed on `examples/stm32f407_subset.svd` (exact values extracted from ST `STM32F40x.svd` v1.5):
@@ -51,7 +52,7 @@ Verified against the full 1.89 MB ST `STM32F40x.svd` (73 peripherals, alternate-
 
 1. `fg_svd.py` parses CMSIS-SVD (hex `baseAddress`/`addressOffset`/`resetValue`, decimal bit fields, `dim` expansion, `lsb`/`msb`).
 2. `fg_audit.py` parses a customer's hand-written header (`#define` expressions, CMSIS `PER_TypeDef` structs, `PER_REG_OFFSET`, absolute/relative MMIO casts, `_Pos`/`_Msk`/single-bit macros) with a safe AST expression evaluator and reports exact mismatches against the SVD.
-3. `fg_packs.py` derives RCC clock gates from the SVD's own `AHB*ENR`/`APB*ENR` fields — no hardcoded guesses. `fg_rules.py` supplies W1C bit masks (SVD 1.3 does not encode them) and test presets.
+3. `fg_packs.py` derives RCC clock gates from the SVD's own `AHB*ENR`/`APB*ENR` fields — no hardcoded guesses. `fg_rules.py` supplies W1C bit masks (SVD 1.3 does not encode them) and test presets. `--rule-pack pack.json` overlays verified W1C masks/presets/gates on top of the derived rules; `rules` dumps the active set for review.
 4. `fg_gen.py` emits dual-mode `reg_map.h`: C11 structs with padding, `_Static_assert` on every offset, field `POS`/`MSK`/`VAL` macros; C++17 `fg_reg_t` objects with address-initialised members and `=`/`|=`/`&=`/`^=` overloads.
 5. `fg_mock.cpp` preloads SVD reset values and presets, then enforces clock-gate and W1C RMW rules on every read/write.
 6. `fg_check.py` compiles one or more sources + mock as C++17 for the host run (with `main()` or `--entry FUNC`), and every source as C11 with `arm-none-eabi-gcc` for the production compile gate.
@@ -67,7 +68,8 @@ Verified against the full 1.89 MB ST `STM32F40x.svd` (73 peripherals, alternate-
 | `fg_check.py`, `fg_mock.cpp` | Multi-source host harness and MMIO rules |
 | `fg_diff.py`, `fg_sbom.py` | Drift report and CycloneDX export |
 | `examples/` | STM32F407 SVD subset, headers, buggy/fixed/split firmware |
-| `tests/test_firmguard.py` | 15 tests |
+| `examples/stm32f4_rules.json` | Auditable W1C rule-pack template |
+| `tests/test_firmguard.py` | 17 tests |
 | `action.yml` | Composite GitHub Action for customer repos |
 | `.github/workflows/ci.yml` | Verification gate |
 

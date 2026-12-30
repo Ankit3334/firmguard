@@ -45,7 +45,7 @@ def main_cpp(src_names, has_main, entry):
 
 
 def check(device, srcs, subset=None, expect_fail=False, includes=None, rules=None, entry=None):
-    rules = rules or fg_packs.rules_for(device)
+    rules = rules or fg_packs.load_rules(device)
     if isinstance(srcs, str):
         srcs = [srcs]
     srcs = [os.path.abspath(s) for s in srcs]

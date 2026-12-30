@@ -18,6 +18,8 @@ jobs:
         run: |
           python firmguard.py gen examples/stm32f407_subset.svd --out /tmp/reg_map.h --meta /tmp/fg_meta.inc
           gcc -std=c11 -Wall -Wextra -Werror -fsyntax-only /tmp/reg_map.h
+      - name: rules
+        run: python firmguard.py rules examples/stm32f407_subset.svd --rule-pack examples/stm32f4_rules.json
       - name: audit
         run: |
           python firmguard.py audit examples/stm32f407_subset.svd examples/good_header.h

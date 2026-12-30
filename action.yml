@@ -16,6 +16,9 @@ inputs:
   entry:
     description: Optional entry function when sources have no main()
     required: false
+  rule-pack:
+    description: Optional JSON rule pack overriding W1C masks, presets and clock gates
+    required: false
   expect-fail:
     description: Expect rule violations (diagnostic mode)
     required: false
@@ -47,6 +50,7 @@ runs:
         EXTRA=""
         if [ "${{ inputs.expect-fail }}" = "true" ]; then EXTRA="--expect-fail"; fi
         if [ -n "${{ inputs.entry }}" ]; then EXTRA="$EXTRA --entry ${{ inputs.entry }}"; fi
+        if [ -n "${{ inputs.rule-pack }}" ]; then EXTRA="$EXTRA --rule-pack ${{ inputs.rule-pack }}"; fi
         INCS=""
         for d in ${{ inputs.include }}; do INCS="$INCS --include $d"; done
         python "${{ github.action_path }}/firmguard.py" check "${{ inputs.svd }}" ${{ inputs.src }} $EXTRA $INCS

@@ -16,7 +16,7 @@ import fg_svd
 def cmd_gen(args):
     dev = fg_svd.load(args.svd)
     subset = set(args.subset) if args.subset else None
-    rules = fg_packs.rules_for(dev, args.rule_pack)
+    rules = fg_packs.load_rules(dev, args.rule_pack)
     with open(args.out, 'w', encoding='utf-8') as f:
         f.write(fg_gen.header(dev, subset))
     if args.meta:
@@ -29,7 +29,7 @@ def cmd_gen(args):
 def cmd_check(args):
     dev = fg_svd.load(args.svd)
     subset = set(args.subset) if args.subset else None
-    rules = fg_packs.rules_for(dev, args.rule_pack)
+    rules = fg_packs.load_rules(dev, args.rule_pack)
     res = fg_check.check(dev, args.src, subset, args.expect_fail,
                          args.include, rules, args.entry)
     if res['host_rc'] is None:
@@ -49,6 +49,12 @@ def cmd_audit(args):
     issues = fg_audit.audit(dev, args.header)
     print(fg_audit.report(issues, args.json))
     return 1 if issues else 0
+
+
+def cmd_rules(args):
+    dev = fg_svd.load(args.svd)
+    print(fg_packs.dump(fg_packs.load_rules(dev, args.rule_pack)))
+    return 0
 
 
 def cmd_diff(args):
@@ -100,6 +106,11 @@ def main():
     p.add_argument('header')
     p.add_argument('--json', action='store_true')
     p.set_defaults(fn=cmd_audit)
+
+    p = sub.add_parser('rules')
+    p.add_argument('svd')
+    p.add_argument('--rule-pack')
+    p.set_defaults(fn=cmd_rules)
 
     p = sub.add_parser('diff')
     p.add_argument('old')

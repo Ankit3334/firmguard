@@ -2,9 +2,11 @@ import argparse
 import json
 import sys
 
+import fg_audit
 import fg_check
 import fg_diff
 import fg_gen
+import fg_packs
 import fg_sbom
 import fg_svd
 
@@ -14,11 +16,12 @@ import fg_svd
 def cmd_gen(args):
     dev = fg_svd.load(args.svd)
     subset = set(args.subset) if args.subset else None
+    rules = fg_packs.rules_for(dev, args.rule_pack)
     with open(args.out, 'w', encoding='utf-8') as f:
         f.write(fg_gen.header(dev, subset))
     if args.meta:
         with open(args.meta, 'w', encoding='utf-8') as f:
-            f.write(fg_gen.meta(dev, subset))
+            f.write(fg_gen.meta(dev, rules, subset))
     print('[PASS] generated %s' % args.out)
     return 0
 
@@ -26,7 +29,9 @@ def cmd_gen(args):
 def cmd_check(args):
     dev = fg_svd.load(args.svd)
     subset = set(args.subset) if args.subset else None
-    res = fg_check.check(dev, args.src, subset, args.expect_fail)
+    rules = fg_packs.rules_for(dev, args.rule_pack)
+    res = fg_check.check(dev, args.src, subset, args.expect_fail,
+                         args.include, rules, args.entry)
     if res['host_rc'] is None:
         print(res['host_out'])
         return 2
@@ -37,6 +42,13 @@ def cmd_check(args):
     if res['cross_rc'] is not None and res['cross_rc'] == 0:
         print('[PASS] arm-none-eabi-gcc -std=c11 -mcpu=cortex-m4 -mthumb -Wall -Wextra -Werror -c')
     return 0 if res['ok'] else 1
+
+
+def cmd_audit(args):
+    dev = fg_svd.load(args.svd)
+    issues = fg_audit.audit(dev, args.header)
+    print(fg_audit.report(issues, args.json))
+    return 1 if issues else 0
 
 
 def cmd_diff(args):
@@ -70,14 +82,24 @@ def main():
     p.add_argument('--out', default='reg_map.h')
     p.add_argument('--meta')
     p.add_argument('--subset', nargs='*')
+    p.add_argument('--rule-pack')
     p.set_defaults(fn=cmd_gen)
 
     p = sub.add_parser('check')
     p.add_argument('svd')
-    p.add_argument('src')
+    p.add_argument('src', nargs='+')
     p.add_argument('--expect-fail', action='store_true')
     p.add_argument('--subset', nargs='*')
+    p.add_argument('--include', nargs='*', default=[])
+    p.add_argument('--entry')
+    p.add_argument('--rule-pack')
     p.set_defaults(fn=cmd_check)
+
+    p = sub.add_parser('audit')
+    p.add_argument('svd')
+    p.add_argument('header')
+    p.add_argument('--json', action='store_true')
+    p.set_defaults(fn=cmd_audit)
 
     p = sub.add_parser('diff')
     p.add_argument('old')

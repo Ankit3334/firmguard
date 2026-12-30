@@ -12,16 +12,22 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi iverilog
       - name: python
         run: |
-          python -m py_compile firmguard.py fg_svd.py fg_gen.py fg_rules.py fg_check.py fg_diff.py fg_sbom.py
+          python -m py_compile firmguard.py fg_svd.py fg_gen.py fg_rules.py fg_packs.py fg_check.py fg_audit.py fg_diff.py fg_sbom.py
           python -m pytest -q
       - name: gen
         run: |
           python firmguard.py gen examples/stm32f407_subset.svd --out /tmp/reg_map.h --meta /tmp/fg_meta.inc
           gcc -std=c11 -Wall -Wextra -Werror -fsyntax-only /tmp/reg_map.h
+      - name: audit
+        run: |
+          python firmguard.py audit examples/stm32f407_subset.svd examples/good_header.h
+          python firmguard.py audit examples/stm32f407_subset.svd examples/customer_header.h || true
       - name: check buggy
         run: python firmguard.py check examples/stm32f407_subset.svd examples/buggy.c --expect-fail
       - name: check fixed
         run: python firmguard.py check examples/stm32f407_subset.svd examples/fixed.c
+      - name: check multifile
+        run: python firmguard.py check examples/stm32f407_subset.svd examples/split_clock.c examples/split_exti.c examples/app_main.c
       - name: diff
         run: python firmguard.py diff examples/stm32f407_subset.svd examples/stm32f407_subset.svd --fail-on-change
       - name: verilog smoke

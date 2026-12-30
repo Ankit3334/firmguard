@@ -1,6 +1,3 @@
-import fg_rules
-
-
 # Helpers
 
 def _hex(v):
@@ -103,29 +100,24 @@ def header(device, subset=None):
 
 # Meta descriptor table
 
-def meta(device, subset=None):
+def meta(device, rules, subset=None):
     lines = ['#ifndef FG_META_INC', '#define FG_META_INC', '',
-             '#define FG_W1C 1U', '',
-             'struct fg_reg_desc { const char *name; uint32_t addr; uint32_t reset; uint32_t flags; };',
+             'struct fg_reg_desc { const char *name; uint32_t addr; uint32_t reset; uint32_t w1c_mask; };',
              'static const fg_reg_desc fg_table[] = {']
     for per in _subset(device, subset):
         for reg in per.registers:
-            flags = 1 if fg_rules.is_w1c(per.name, reg.name) else 0
-            lines.append('  { "%s_%s", %s, %s, %dU },' % (
-                per.name, reg.name, _hex(per.base + reg.offset), _hex(reg.reset), flags))
+            mask = rules['w1c'].get((per.name, reg.name), 0)
+            lines.append('  { "%s_%s", %s, %s, %s },' % (
+                per.name, reg.name, _hex(per.base + reg.offset), _hex(reg.reset), _hex(mask)))
     lines.extend(['};', '',
                   'struct fg_clock_desc { const char *per; const char *gate; const char *field; uint32_t bit; };',
                   'static const fg_clock_desc fg_clock_gates[] = {'])
-    for per, (gper, greg, bit) in fg_rules.CLOCK_GATES.items():
-        gname = '%s_%s' % (gper, greg)
-        fields = {f.name: f for p in device.peripherals if p.name == gper
-                  for r in p.registers if r.name == greg for f in r.fields}
-        fname = next((n for n, f in fields.items() if f.offset == bit and f.width == 1), 'BIT%d' % bit)
-        lines.append('  { "%s", "%s", "%s", %dU },' % (per, gname, fname, bit))
+    for per, (gper, greg, bit, fname) in sorted(rules['gates'].items()):
+        lines.append('  { "%s", "%s_%s", "%s", %dU },' % (per, gper, greg, fname, bit))
     lines.extend(['};', '',
                   'struct fg_preset { const char *name; uint32_t value; };',
                   'static const fg_preset fg_presets[] = {'])
-    for name, value in fg_rules.PRESETS.items():
+    for name, value in rules['presets'].items():
         lines.append('  { "%s", %s },' % (name, _hex(value)))
     lines.extend(['};', '', '#endif', ''])
     return '\n'.join(lines)

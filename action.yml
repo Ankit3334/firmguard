@@ -1,12 +1,21 @@
 name: firmguard
-description: SVD-driven MMIO regression guard and firmware SBOM
+description: SVD-driven header audit, MMIO regression guard and firmware SBOM
 inputs:
   svd:
     description: Path to vendor SVD file
     required: true
   src:
-    description: Path to firmware C source with main()
-    required: true
+    description: Firmware C source paths (space-separated)
+    required: false
+  audit-header:
+    description: Optional customer header to audit against the SVD
+    required: false
+  include:
+    description: Optional include directories (space-separated)
+    required: false
+  entry:
+    description: Optional entry function when sources have no main()
+    required: false
   expect-fail:
     description: Expect rule violations (diagnostic mode)
     required: false
@@ -27,12 +36,20 @@ runs:
     - name: install arm toolchain
       shell: bash
       run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi
+    - name: audit
+      if: inputs.audit-header != ''
+      shell: bash
+      run: python "${{ github.action_path }}/firmguard.py" audit "${{ inputs.svd }}" "${{ inputs.audit-header }}"
     - name: check
+      if: inputs.src != ''
       shell: bash
       run: |
         EXTRA=""
         if [ "${{ inputs.expect-fail }}" = "true" ]; then EXTRA="--expect-fail"; fi
-        python "${{ github.action_path }}/firmguard.py" check "${{ inputs.svd }}" "${{ inputs.src }}" $EXTRA
+        if [ -n "${{ inputs.entry }}" ]; then EXTRA="$EXTRA --entry ${{ inputs.entry }}"; fi
+        INCS=""
+        for d in ${{ inputs.include }}; do INCS="$INCS --include $d"; done
+        python "${{ github.action_path }}/firmguard.py" check "${{ inputs.svd }}" ${{ inputs.src }} $EXTRA $INCS
     - name: sbom
       if: inputs.sbom-elf != ''
       shell: bash

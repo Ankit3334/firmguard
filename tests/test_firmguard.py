@@ -2,21 +2,28 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 
 import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
+import fg_audit
 import fg_check
 import fg_diff
 import fg_gen
+import fg_packs
 import fg_sbom
 import fg_svd
 
 SVD = os.path.join(ROOT, 'examples', 'stm32f407_subset.svd')
 BUGGY = os.path.join(ROOT, 'examples', 'buggy.c')
 FIXED = os.path.join(ROOT, 'examples', 'fixed.c')
+CUSTOMER = os.path.join(ROOT, 'examples', 'customer_header.h')
+GOOD = os.path.join(ROOT, 'examples', 'good_header.h')
+SPLIT = [os.path.join(ROOT, 'examples', n) for n in
+         ('split_clock.c', 'split_exti.c', 'app_main.c')]
 
 
 # SVD
@@ -45,6 +52,13 @@ def test_header_static_asserts():
     assert '#define GPIOA_BSRR_BS5_MSK' in text
     assert '#define RCC_AHB1ENR_GPIOAEN_MSK' in text
     assert '#ifdef __cplusplus' in text
+
+
+def test_derived_clock_gates():
+    dev = fg_svd.load(SVD)
+    gates = fg_packs.derive_clock_gates(dev)
+    assert gates['GPIOA'] == ('RCC', 'AHB1ENR', 0, 'GPIOAEN')
+    assert 'SYSCFG' not in gates
 
 
 def test_header_c_syntax(tmp_path):
@@ -121,3 +135,54 @@ def test_sbom_from_arm_elf(tmp_path):
     props = {x['name']: x['value'] for x in bom['metadata']['component']['properties']}
     assert 'section.text' in props and 'section.bss' in props
     assert int(props['undefined.symbols']) >= 1
+
+
+# Audit
+
+def test_audit_customer_header():
+    dev = fg_svd.load(SVD)
+    issues = fg_audit.audit(dev, CUSTOMER)
+    got = {(i['kind'], i['name']) for i in issues}
+    assert ('MISMATCH', 'GPIOA_BSRR_OFFSET') in got
+    assert ('MISMATCH', 'RCC_AHB1ENR_GPIOAEN') in got
+    assert ('MISMATCH', 'GPIOA_BSRR_BS5_Pos') in got
+    assert ('MISMATCH', 'GPIOA_BSRR_BS5_Msk') in got
+    assert ('UNKNOWN', 'GPIOA_BOGUS_REG') in got
+
+
+def test_audit_good_header():
+    dev = fg_svd.load(SVD)
+    assert fg_audit.audit(dev, GOOD) == []
+    assert fg_audit.report([]) == '[PASS] header matches SVD'
+
+
+def test_audit_struct_offsets():
+    dev = fg_svd.load(SVD)
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, 'h.h')
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write('typedef struct {\n  volatile uint32_t MODER;\n'
+                    '  volatile uint32_t ODR;\n  volatile uint32_t BSRR;\n'
+                    '} GPIOA_TypeDef;\n')
+        issues = fg_audit.audit(dev, path)
+        assert issues == []
+
+
+# Multi-file check
+
+def test_multifile_check_clean():
+    dev = fg_svd.load(SVD)
+    rules = fg_packs.rules_for(dev)
+    res = fg_check.check(dev, SPLIT, rules=rules)
+    assert res['host_rc'] == 0
+    assert res['cross_rc'] == 0
+    assert res['ok'] is True
+
+
+def test_no_main_entry():
+    dev = fg_svd.load(SVD)
+    rules = fg_packs.rules_for(dev)
+    res = fg_check.check(dev, [SPLIT[0]], rules=rules, entry='pa5_set')
+    assert res['host_rc'] == 0
+    assert res['cross_rc'] == 0
+    assert res['ok'] is True

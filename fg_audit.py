@@ -110,7 +110,7 @@ def canonical(device):
 
 # Audit
 
-def audit(device, path):
+def audit(device, path, unknown=False):
     values, raw, structs = parse_header(path)
     cpers, cregs, cfields = canonical(device)
     issues = []
@@ -121,6 +121,8 @@ def audit(device, path):
     for per, base in cpers.items():
         key = per + '_BASE'
         if key in values and values[key] != base:
+            if values.get(per + '_R_BASE') == base:
+                continue
             add('MISMATCH', key, '0x%08X' % base, '0x%08X' % values[key])
 
     for pname, members in structs.items():
@@ -172,18 +174,37 @@ def audit(device, path):
                     if cfields[name][0] != pos:
                         add('MISMATCH', name, cfields[name][0], pos)
 
-        if '_' in name:
+    if unknown:
+        reported = set()
+        for name, val in values.items():
+            if '_' not in name:
+                continue
             head = name.split('_')[0]
             base_name = name
             for sfx in ('_POS', '_Pos', '_POSITION', '_MSK', '_Msk', '_MASK',
-                        '_OFFSET', '_RESET', '_VAL', '_BASE'):
+                        '_OFFSET', '_RESET', '_VAL', '_BASE', '_R_BASE'):
                 if name.endswith(sfx):
                     base_name = name[:-len(sfx)]
                     break
             known = (name in cpers or name in cfields or name in cregs or
                      base_name in cfields or base_name in cregs or base_name in cpers)
-            if head in cpers and not known and '_' in name[len(head) + 1:]:
-                add('UNKNOWN', name, '', '0x%08X' % val)
+            if head in cpers and not known and (name.endswith('_OFFSET') or
+                                                name.endswith('_BASE') or
+                                                name.endswith('_R_BASE')):
+                add('UNKNOWN', name, '-', '0x%08X' % val)
+                reported.add(name)
+        for name, expr in raw.items():
+            if name in reported or '_' not in name:
+                continue
+            head = name.split('_')[0]
+            if head not in cpers or name in cregs:
+                continue
+            m = PTR.match(expr)
+            if m is None:
+                continue
+            inner = _eval(m.group(1), values)
+            if inner is not None:
+                add('UNKNOWN', name, '-', '0x%08X' % inner)
 
     return issues
 

@@ -15,7 +15,7 @@ MCU vendors ship a PDF reference manual and an XML register description (SVD) se
 ## Commands
 
 ```sh
-python firmguard.py audit <chip.svd> <customer_header.h> [--json]
+python firmguard.py audit <chip.svd> <customer_header.h> [--json] [--unknown]
 python firmguard.py check <chip.svd> <src.c> [more.c ...] [--include DIR] [--entry FUNC] [--expect-fail]
 python firmguard.py gen <chip.svd> --out reg_map.h --meta fg_meta.inc
 python firmguard.py diff <old.svd> <new.svd> [--fail-on-change]
@@ -36,6 +36,13 @@ $ python firmguard.py audit examples/stm32f407_subset.svd examples/customer_head
 $ python firmguard.py audit examples/stm32f407_subset.svd examples/good_header.h
 [PASS] header matches SVD
 
+$ python firmguard.py audit examples/stm32f407_subset.svd examples/customer_header.h --unknown
+[MISMATCH] GPIOA_BSRR_OFFSET expected=0x18 found=0x1C
+[MISMATCH] RCC_AHB1ENR_GPIOAEN expected=0 found=1
+[MISMATCH] GPIOA_BSRR_BS5_Pos expected=5 found=4
+[MISMATCH] GPIOA_BSRR_BS5_Msk expected=0x00000020 found=0x00000010
+[UNKNOWN] GPIOA_BOGUS_REG expected=- found=0x40020020
+
 $ python firmguard.py check examples/stm32f407_subset.svd examples/buggy.c --expect-fail
 [FAIL] WRITE GPIOA_BSRR @0x40020018 while RCC_AHB1ENR_GPIOAEN=0
 [FAIL] W1C RMW EXTI_PR @0x40013C14: write-back 0x00000005 clears pending bits
@@ -51,7 +58,7 @@ Verified against the full 1.89 MB ST `STM32F40x.svd` (73 peripherals, alternate-
 ## How it works
 
 1. `fg_svd.py` parses CMSIS-SVD (hex `baseAddress`/`addressOffset`/`resetValue`, decimal bit fields, `dim` expansion, `lsb`/`msb`).
-2. `fg_audit.py` parses a customer's hand-written header (`#define` expressions, CMSIS `PER_TypeDef` structs, `PER_REG_OFFSET`, absolute/relative MMIO casts, `_Pos`/`_Msk`/single-bit macros) with a safe AST expression evaluator and reports exact mismatches against the SVD.
+2. `fg_audit.py` parses a customer's hand-written header (`#define` expressions, CMSIS `PER_TypeDef` structs, `PER_REG_OFFSET`, absolute/relative MMIO casts, `_Pos`/`_Msk`/single-bit macros) with a safe AST expression evaluator and reports exact mismatches against the SVD. Default mode reports high-confidence mismatches only; `--unknown` additionally lists register/base definitions absent from the SVD (informational — vendor headers often define sub-peripheral bases such as `DMA1_Stream0_BASE`). Verified clean on the official `stm32f407xx.h` against the full `STM32F40x.svd`.
 3. `fg_packs.py` derives RCC clock gates from the SVD's own `AHB*ENR`/`APB*ENR` fields — no hardcoded guesses. `fg_rules.py` supplies W1C bit masks (SVD 1.3 does not encode them) and test presets. `--rule-pack pack.json` overlays verified W1C masks/presets/gates on top of the derived rules; `rules` dumps the active set for review.
 4. `fg_gen.py` emits dual-mode `reg_map.h`: C11 structs with padding, `_Static_assert` on every offset, field `POS`/`MSK`/`VAL` macros; C++17 `fg_reg_t` objects with address-initialised members and `=`/`|=`/`&=`/`^=` overloads.
 5. `fg_mock.cpp` preloads SVD reset values and presets, then enforces clock-gate and W1C RMW rules on every read/write.

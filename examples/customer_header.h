@@ -7,6 +7,6 @@
 #define GPIOA_BSRR_BS5_Pos 4U
 #define GPIOA_BSRR_BS5_Msk (0x1UL << GPIOA_BSRR_BS5_Pos)
 #define GPIOA_ODR (*(volatile uint32_t *)(GPIOA_BASE + 0x14U))
-#define GPIOA_BOGUS_REG (1U << 3U)
+#define GPIOA_BOGUS_REG (*(volatile uint32_t *)(GPIOA_BASE + 0x20U))
 
 #define EXTI_PR_PR0 (1U << 0U)

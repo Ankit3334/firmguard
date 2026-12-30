@@ -159,7 +159,7 @@ def test_sbom_from_arm_elf(tmp_path):
 
 def test_audit_customer_header():
     dev = fg_svd.load(SVD)
-    issues = fg_audit.audit(dev, CUSTOMER)
+    issues = fg_audit.audit(dev, CUSTOMER, unknown=True)
     got = {(i['kind'], i['name']) for i in issues}
     assert ('MISMATCH', 'GPIOA_BSRR_OFFSET') in got
     assert ('MISMATCH', 'RCC_AHB1ENR_GPIOAEN') in got

@@ -46,7 +46,7 @@ def cmd_check(args):
 
 def cmd_audit(args):
     dev = fg_svd.load(args.svd)
-    issues = fg_audit.audit(dev, args.header)
+    issues = fg_audit.audit(dev, args.header, args.unknown)
     print(fg_audit.report(issues, args.json))
     return 1 if issues else 0
 
@@ -105,6 +105,7 @@ def main():
     p.add_argument('svd')
     p.add_argument('header')
     p.add_argument('--json', action='store_true')
+    p.add_argument('--unknown', action='store_true')
     p.set_defaults(fn=cmd_audit)
 
     p = sub.add_parser('rules')

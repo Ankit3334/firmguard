@@ -23,7 +23,7 @@ jobs:
       - name: audit
         run: |
           python firmguard.py audit examples/stm32f407_subset.svd examples/good_header.h
-          python firmguard.py audit examples/stm32f407_subset.svd examples/customer_header.h || true
+          python firmguard.py audit examples/stm32f407_subset.svd examples/customer_header.h --unknown || true
       - name: check buggy
         run: python firmguard.py check examples/stm32f407_subset.svd examples/buggy.c --expect-fail
       - name: check fixed

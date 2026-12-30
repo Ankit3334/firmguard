@@ -1,0 +1,99 @@
+import argparse
+import json
+import sys
+
+import fg_check
+import fg_diff
+import fg_gen
+import fg_sbom
+import fg_svd
+
+
+# Commands
+
+def cmd_gen(args):
+    dev = fg_svd.load(args.svd)
+    subset = set(args.subset) if args.subset else None
+    with open(args.out, 'w', encoding='utf-8') as f:
+        f.write(fg_gen.header(dev, subset))
+    if args.meta:
+        with open(args.meta, 'w', encoding='utf-8') as f:
+            f.write(fg_gen.meta(dev, subset))
+    print('[PASS] generated %s' % args.out)
+    return 0
+
+
+def cmd_check(args):
+    dev = fg_svd.load(args.svd)
+    subset = set(args.subset) if args.subset else None
+    res = fg_check.check(dev, args.src, subset, args.expect_fail)
+    if res['host_rc'] is None:
+        print(res['host_out'])
+        return 2
+    for line in res['host_out'].splitlines():
+        print(line)
+    if res['cross_out'] and not res['cross_out'].startswith('[PASS]'):
+        print(res['cross_out'])
+    if res['cross_rc'] is not None and res['cross_rc'] == 0:
+        print('[PASS] arm-none-eabi-gcc -std=c11 -mcpu=cortex-m4 -mthumb -Wall -Wextra -Werror -c')
+    return 0 if res['ok'] else 1
+
+
+def cmd_diff(args):
+    changes = fg_diff.compare(fg_svd.load(args.old), fg_svd.load(args.new))
+    print(fg_diff.report(changes))
+    if args.fail_on_change and fg_diff.breaking(changes):
+        return 1
+    return 0
+
+
+def cmd_sbom(args):
+    bom = fg_sbom.build(args.elf, args.map)
+    text = json.dumps(bom, indent=2)
+    if args.out:
+        with open(args.out, 'w', encoding='utf-8') as f:
+            f.write(text + '\n')
+        print('[PASS] generated %s' % args.out)
+    else:
+        print(text)
+    return 0
+
+
+# CLI
+
+def main():
+    ap = argparse.ArgumentParser(prog='firmguard')
+    sub = ap.add_subparsers(dest='cmd', required=True)
+
+    p = sub.add_parser('gen')
+    p.add_argument('svd')
+    p.add_argument('--out', default='reg_map.h')
+    p.add_argument('--meta')
+    p.add_argument('--subset', nargs='*')
+    p.set_defaults(fn=cmd_gen)
+
+    p = sub.add_parser('check')
+    p.add_argument('svd')
+    p.add_argument('src')
+    p.add_argument('--expect-fail', action='store_true')
+    p.add_argument('--subset', nargs='*')
+    p.set_defaults(fn=cmd_check)
+
+    p = sub.add_parser('diff')
+    p.add_argument('old')
+    p.add_argument('new')
+    p.add_argument('--fail-on-change', action='store_true')
+    p.set_defaults(fn=cmd_diff)
+
+    p = sub.add_parser('sbom')
+    p.add_argument('elf')
+    p.add_argument('map', nargs='?')
+    p.add_argument('--out')
+    p.set_defaults(fn=cmd_sbom)
+
+    args = ap.parse_args()
+    return args.fn(args)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -1,0 +1,30 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: tools
+        run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi iverilog
+      - name: python
+        run: |
+          python -m py_compile firmguard.py fg_svd.py fg_gen.py fg_rules.py fg_check.py fg_diff.py fg_sbom.py
+          python -m pytest -q
+      - name: gen
+        run: |
+          python firmguard.py gen examples/stm32f407_subset.svd --out /tmp/reg_map.h --meta /tmp/fg_meta.inc
+          gcc -std=c11 -Wall -Wextra -Werror -fsyntax-only /tmp/reg_map.h
+      - name: check buggy
+        run: python firmguard.py check examples/stm32f407_subset.svd examples/buggy.c --expect-fail
+      - name: check fixed
+        run: python firmguard.py check examples/stm32f407_subset.svd examples/fixed.c
+      - name: diff
+        run: python firmguard.py diff examples/stm32f407_subset.svd examples/stm32f407_subset.svd --fail-on-change
+      - name: verilog smoke
+        run: |
+          printf 'module m(input a, output y); assign y = ~a; endmodule\n' > /tmp/m.v
+          iverilog -g2012 -o /tmp/m.vvp /tmp/m.v && vvp /tmp/m.vvp

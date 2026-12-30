@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+*.o
+*.elf
+*.vvp
+reg_map.h
+fg_meta.inc
+sbom.json

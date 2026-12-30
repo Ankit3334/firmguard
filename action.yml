@@ -1,0 +1,39 @@
+name: firmguard
+description: SVD-driven MMIO regression guard and firmware SBOM
+inputs:
+  svd:
+    description: Path to vendor SVD file
+    required: true
+  src:
+    description: Path to firmware C source with main()
+    required: true
+  expect-fail:
+    description: Expect rule violations (diagnostic mode)
+    required: false
+    default: 'false'
+  sbom-elf:
+    description: Optional ELF path for CycloneDX export
+    required: false
+  sbom-out:
+    description: Output path for sbom.json
+    required: false
+    default: sbom.json
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    - name: install arm toolchain
+      shell: bash
+      run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi
+    - name: check
+      shell: bash
+      run: |
+        EXTRA=""
+        if [ "${{ inputs.expect-fail }}" = "true" ]; then EXTRA="--expect-fail"; fi
+        python "${{ github.action_path }}/firmguard.py" check "${{ inputs.svd }}" "${{ inputs.src }}" $EXTRA
+    - name: sbom
+      if: inputs.sbom-elf != ''
+      shell: bash
+      run: python "${{ github.action_path }}/firmguard.py" sbom "${{ inputs.sbom-elf }}" --out "${{ inputs.sbom-out }}"
